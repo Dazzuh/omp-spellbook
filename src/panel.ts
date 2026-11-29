@@ -1,4 +1,3 @@
-/** @jsxImportSource @oh-my-pi/pi-tui */
 /**
  * The `/spellbook` panel: an overlay that stays until Esc, also mid-turn, and never enters the
  * session. Three sections: Spells (saved spells, searchable; Enter lands one, Ctrl+X forgets one),
@@ -6,6 +5,8 @@
  * cast logs). One picker sheet draws all three, in Tern and in a plain terminal alike.
  */
 import { type JSXNode, type KeyEvent, signal, type Signal } from "@oh-my-pi/pi-tui";
+// No JSX here: 19.2's loader can't resolve the pragma's runtime import; JSX can return once 19.3 (#20840) is the floor.
+import { jsx } from "@oh-my-pi/pi-tui/jsx-runtime";
 import type { TspPickerProps } from "@oh-my-pi/pi-wire";
 import type { Spell } from "./book";
 import type { CastSummary } from "./castlog";
@@ -426,11 +427,13 @@ export class SpellbookPanel {
 	preview(): JSXNode {
 		if (this.#section === "spells") {
 			const picked = this.#spells[this.#selected.spells];
-			return picked ? <text text={picked.spell.kind === "command" ? picked.spell.command : picked.spell.prompt} wrap="word" /> : null;
+			return picked
+				? jsx("text", { text: picked.spell.kind === "command" ? picked.spell.command : picked.spell.prompt, wrap: "word" })
+				: null;
 		}
 		if (this.#section === "casts") {
 			const picked = this.#casts[this.#selected.casts];
-			return picked ? <kv items={castDetail(picked).map(([k, v]) => ({ k, v }))} /> : null;
+			return picked ? jsx("kv", { items: castDetail(picked).map(([k, v]) => ({ k, v })) }) : null;
 		}
 		return null;
 	}
@@ -438,34 +441,31 @@ export class SpellbookPanel {
 	/** The panel as a node: one picker sheet over the three sections. */
 	node(): JSXNode {
 		const live = <K extends keyof TspPickerProps>(key: K) => () => this.props()[key];
-		return (
-			<picker
-				title="Spellbook"
-				noun="spells"
-				size="lg"
-				layout="rows"
-				tabs={live("tabs")}
-				tab={live("tab")}
-				query={live("query")}
-				cursor={live("cursor")}
-				placeholder={live("placeholder")}
-				columns={live("columns")}
-				items={live("items")}
-				order={live("order")}
-				selected={live("selected")}
-				empty={live("empty")}
-				message={live("message")}
-				preview={live("preview")}
-				confirm={live("confirm")}
-				actions={live("actions")}
-				focus="list"
-				onSelect={item => this.select(item)}
-				onActivate={item => this.activate(item)}
-				onAction={(act, event) => this.action(act, event.value)}
-				onKey={key => this.key(key)}
-			>
-				{() => this.preview()}
-			</picker>
-		);
+		return jsx("picker", {
+			title: "Spellbook",
+			noun: "spells",
+			size: "lg",
+			layout: "rows",
+			tabs: live("tabs"),
+			tab: live("tab"),
+			query: live("query"),
+			cursor: live("cursor"),
+			placeholder: live("placeholder"),
+			columns: live("columns"),
+			items: live("items"),
+			order: live("order"),
+			selected: live("selected"),
+			empty: live("empty"),
+			message: live("message"),
+			preview: live("preview"),
+			confirm: live("confirm"),
+			actions: live("actions"),
+			focus: "list",
+			onSelect: (item: string) => this.select(item),
+			onActivate: (item: string) => this.activate(item),
+			onAction: (act: string, event: { value?: unknown }) => this.action(act, event.value),
+			onKey: (key: KeyEvent) => this.key(key),
+			children: () => this.preview(),
+		});
 	}
 }
