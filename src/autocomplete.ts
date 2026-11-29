@@ -25,11 +25,11 @@ export interface CompletionProvider {
 	): { lines: string[]; cursorLine: number; cursorCol: number; onApplied?: () => void };
 }
 
-/** A saved spell picked from the Tab list: a command for a `?!`/`?!!` line, a prompt for a `?` line. */
+/** A saved spell picked from the Tab list: a command for a `??!`/`??!!` line, a prompt for a `??` line. */
 export type SpellPick =
 	| {
 			kind: "command";
-			/** The `?!`/`?!!` line as typed. */
+			/** The `??!`/`??!!` line as typed. */
 			from: string;
 			sigil: "!" | "!!";
 			words: string;
@@ -37,14 +37,14 @@ export type SpellPick =
 	  }
 	| {
 			kind: "prompt";
-			/** The `?` line as typed. */
+			/** The `??` line as typed. */
 			from: string;
 			words: string;
 			prompt: string;
 	  };
 
 export interface SpellCompletionDeps {
-	/** Saved spells of `kind` matching `query`: commands for `?!`/`?!!`, prompts for `?`. May read settings first. */
+	/** Saved spells of `kind` matching `query`: commands for `??!`/`??!!`, prompts for `??`. May read settings first. */
 	find(query: string, kind: SpellKind): SpellMatch<Spell>[] | Promise<SpellMatch<Spell>[]>;
 	/** Called once the editor applied a pick; puts the spell in the composer. */
 	onPick(pick: SpellPick): void;
@@ -83,7 +83,7 @@ function offer(text: string, cast: CastQuery, spell: Spell): { description: stri
 const wrapped = new WeakSet<object>();
 
 /**
- * Wrap omp's autocomplete provider: Tab on a `?!`/`?!!` line lists saved commands, Tab on a `?`
+ * Wrap omp's autocomplete provider: Tab on a `??!`/`??!!` line lists saved commands, Tab on a `??`
  * line saved prompt spells, matching the words typed so far; picking one hands it to `onPick`
  * with no model call. Anything else goes to `current`.
  */
@@ -102,7 +102,7 @@ export function wrapAutocomplete<P extends CompletionProvider>(current: P, deps:
 			const picks = new Map<string, SpellPick>();
 			const items: CompletionItem[] = [];
 			for (const match of await deps.find(cast.query, cast.kind === "shell" ? "command" : "prompt")) {
-				// Each kind only ever offers its own: a saved command never lands on a `?` line.
+				// Each kind only ever offers its own: a saved command never lands on a `??` line.
 				const row = offer(text, cast, match.spell);
 				if (!row) continue;
 				const value = `${VALUE_PREFIX}${items.length}`;

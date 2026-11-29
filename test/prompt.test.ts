@@ -41,7 +41,7 @@ describe("system prompts", () => {
 		expect(system).toContain("- the user's skills: skill://<name> reads one\n");
 	});
 
-	test("? asks for the text and its explanation; ?! adds the destructive flag and says where the line runs", () => {
+	test("?? asks for the text and its explanation; ??! adds the destructive flag and says where the line runs", () => {
 		expect(promptSystemPrompt(PLACES)).toContain('{"text": "<the prompt>", "explain":');
 		expect(promptSystemPrompt(PLACES)).not.toContain("destructive");
 		const shell = shellSystemPrompt(PLACES, GIT_BASH, "Windows 10.0.26200");
@@ -96,7 +96,7 @@ describe("the user's rules in the ? system prompt", () => {
 		expect(system.replace(block, "")).toBe(promptSystemPrompt(PLACES));
 	});
 
-	test("with no rules the ? prompt is exactly 0.3 run 1's; ?! never gets rules", () => {
+	test("with no rules the ?? prompt is exactly 0.3 run 1's; ??! never gets rules", () => {
 		expect(promptSystemPrompt(PLACES, [])).toBe(
 			[
 				"You are Spellbook, inside omp, a coding agent in the terminal. The user describes in plain words what they want omp's agent to do. Write the prompt they will send to omp's agent for it, using omp's docs, skills and magic keywords where they help. It lands in their composer; they read it and send it themselves.",

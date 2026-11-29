@@ -35,15 +35,15 @@ export const MARK_COLOR: Record<Mark["kind"], string> = {
 };
 
 /**
- * Span tokens on a prompt spell's `?`: accent, plus `mono`, which omp never puts on a composer
+ * Span tokens on a prompt spell's `??`: accent, plus `mono`, which omp never puts on a composer
  * decoration and which draws nothing visible on its own (tabular figures). The Tern half's sheet
- * finds a spell in the composer by this pair; without the plugin the `?` still shows in accent.
+ * finds a spell in the composer by this pair; without the plugin the `??` still shows in accent.
  */
 export const SPELL_SIGIL_TOKENS = "accent mono";
 
 /**
- * Span tokens on a shell spell's `?!` / `?!!`: success (green, where omp's bash command lands) plus
- * `mono`, a pair omp never emits in the composer; `?!!` adds `strong` so the sheet can tell it apart
+ * Span tokens on a shell spell's `??!` / `??!!`: success (green, where omp's bash command lands) plus
+ * `mono`, a pair omp never emits in the composer; `??!!` adds `strong` so the sheet can tell it apart
  * (and a plain Tern composer shows it bold).
  */
 export const SHELL_SIGIL_TOKENS: Readonly<Record<"!" | "!!", string>> = {
@@ -96,11 +96,11 @@ export function spellDecorations(text: string, state: { casting: boolean; motion
 
 /** The spell prefix leading a morph frame, so the chip stays until the line turns into `!`. */
 function frameSigil(text: string): { lead: { from: number; to: number }; tokens: string } | undefined {
-	const match = /^(\s*)\?(!{0,2})(?![?!])([ \t]*)/.exec(text);
+	const match = /^(\s*)\?\?(!{0,2})(?![?!])([ \t]*)/.exec(text);
 	if (!match) return undefined;
 	const from = match[1]!.length;
 	const bangs = match[2]!;
-	const to = from + 1 + bangs.length;
+	const to = from + 2 + bangs.length;
 	const kind: SpellKind = bangs ? { kind: "shell", bang: bangs as "!" | "!!" } : { kind: "prompt" };
 	return { lead: { from, to: to + match[3]!.length }, tokens: sigilTokens(kind) };
 }
@@ -120,7 +120,7 @@ function frameDecorations(frame: MorphFrame): ComposerDecoration[] {
 }
 
 /**
- * Spellbook's composer decorator: a running morph marks its frame; a spell line (`? <description>`)
+ * Spellbook's composer decorator: a running morph marks its frame; a spell line (`?? <description>`)
  * gets its look; anything else is left to omp. It reads the morph and cast signals, so the composer
  * redraws when either changes, and it reports each new composer text to `display.onText`.
  */

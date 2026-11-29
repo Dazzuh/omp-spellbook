@@ -3,9 +3,9 @@
  *
  * Spellbook (the omp plugin) marks the prefix of a spell line (with the spaces after it) by kind,
  * each a span-token pair omp never puts on a composer decoration:
- *   `?`   prompt spell                    `accent mono`          .sf-t-accent.sf-t-mono
- *   `?!`  shell spell, lands as `!`       `success mono`         .sf-t-success.sf-t-mono
- *   `?!!` shell spell, lands as `!!`      `success mono strong`  .sf-t-success.sf-t-mono.sf-t-strong
+ *   `??`   prompt spell                    `accent mono`          .sf-t-accent.sf-t-mono
+ *   `??!`  shell spell, lands as `!`       `success mono`         .sf-t-success.sf-t-mono
+ *   `??!!` shell spell, lands as `!!`      `success mono strong`  .sf-t-success.sf-t-mono.sf-t-strong
  * and adds `fx: "pulse"` (`.sf-fx-pulse`) while the model answers. These rules key on that mark:
  * a `✦ spellbook` chip where omp's bash chip sits, standing in for the typed prefix (hidden here,
  * the way omp hides the `!` behind its bash chip, so without this sheet the prefix stays visible);

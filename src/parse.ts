@@ -1,13 +1,13 @@
-/** A `?!` or `?!!` line asking Spellbook for a shell command. */
+/** A `??!` or `??!!` line asking Spellbook for a shell command. */
 export interface ShellCast {
 	kind: "shell";
-	/** `!` for `?!`, `!!` for `?!!` (output kept out of the model's context). */
+	/** `!` for `??!`, `!!` for `??!!` (output kept out of the model's context). */
 	sigil: "!" | "!!";
 	/** The user's own words, trimmed. */
 	description: string;
 }
 
-/** A `?` line asking Spellbook for an omp prompt. */
+/** A `??` line asking Spellbook for an omp prompt. */
 export interface PromptCast {
 	kind: "prompt";
 	/** The user's own words, trimmed. */
@@ -24,15 +24,15 @@ export interface ShellLine {
 }
 
 /**
- * The spell prefix: `?`, `?!` or `?!!`, never followed by another `?` or `!` (so `??`, `???` and
- * `?!!!` are not spells). Group 1 is the bangs after the `?`.
+ * The spell prefix: `??`, `??!` or `??!!`, never followed by another `?` or `!` (so `?`, `???` and
+ * `??!!!` are not spells). Group 1 is the bangs after the `??`.
  */
-const PREFIX = String.raw`\?(!{0,2})(?![?!])`;
+const PREFIX = String.raw`\?\?(!{0,2})(?![?!])`;
 
 const CAST_RE = new RegExp(String.raw`^\s*${PREFIX}[ \t]*(\S[\s\S]*?)\s*$`);
 const SHELL_RE = /^\s*(!!?)(?!!)[ \t]*(\S[\s\S]*?)\s*$/;
 
-/** Parse `? <description>`, `?! <description>` or `?!! <description>`; anything else is not a cast. */
+/** Parse `?? <description>`, `??! <description>` or `??!! <description>`; anything else is not a cast. */
 export function parseCast(text: string): CastRequest | undefined {
 	const match = CAST_RE.exec(text);
 	if (!match) return undefined;
@@ -53,9 +53,9 @@ export function shellText(sigil: "!" | "!!", command: string): string {
 	return `${sigil}${command}`;
 }
 
-/** The spell prefix that asks for `request`'s kind: `?`, `?!` or `?!!`. */
+/** The spell prefix that asks for `request`'s kind: `??`, `??!` or `??!!`. */
 export function castPrefix(request: { kind: "prompt" } | { kind: "shell"; sigil: "!" | "!!" }): string {
-	return request.kind === "prompt" ? "?" : `?${request.sigil}`;
+	return request.kind === "prompt" ? "??" : `??${request.sigil}`;
 }
 
 /** A spell line's words typed so far (possibly none), for matching while the user types. */
@@ -80,7 +80,7 @@ export interface TextRange {
 
 /** Where the parts of a spell line sit, as UTF-16 offsets into the composer text. */
 export type SpellRanges = {
-	/** The `?`/`?!`/`?!!` prefix. */
+	/** The `??`/`??!`/`??!!` prefix. */
 	sigil: TextRange;
 	/** The prefix plus the spaces after it: what the chip stands in for. */
 	lead: TextRange;
@@ -88,7 +88,7 @@ export type SpellRanges = {
 	description: TextRange | undefined;
 } & ({ kind: "prompt" } | { kind: "shell"; bang: "!" | "!!" });
 
-/** {@link CAST_RE} with the spacing captured and the description optional, so a bare `?` is a spell too. */
+/** {@link CAST_RE} with the spacing captured and the description optional, so a bare `??` is a spell too. */
 const SPELL_RE = new RegExp(String.raw`^(\s*)${PREFIX}([ \t]*)(\S[\s\S]*?)?\s*$`);
 
 /**
@@ -100,7 +100,7 @@ export function spellRanges(text: string): SpellRanges | undefined {
 	if (!match) return undefined;
 	const sigilFrom = match[1]!.length;
 	const bangs = match[2]!;
-	const sigilTo = sigilFrom + 1 + bangs.length;
+	const sigilTo = sigilFrom + 2 + bangs.length;
 	const descFrom = sigilTo + match[3]!.length;
 	const words = match[4];
 	const ranges = {

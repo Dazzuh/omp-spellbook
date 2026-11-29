@@ -148,7 +148,7 @@ export class Spellbook {
 	}
 
 	/**
-	 * The `input` hook: a `?`, `?!` or `?!!` line is taken and cast (returns `{ handled: true }`). Enter during a
+	 * The `input` hook: a `??`, `??!` or `??!!` line is taken and cast (returns `{ handled: true }`). Enter during a
 	 * morph is taken too and finishes the morph, so a half-drawn spell never goes out; that Enter sent nothing. A sent
 	 * prompt spell is saved; a `!` line keeps a pending spell for `user_bash` to save; anything else drops it and any
 	 * cast still in flight.
@@ -217,7 +217,7 @@ export class Spellbook {
 	}
 
 	/**
-	 * Turn a description into a command (`?!`/`?!!`) or an omp prompt (`?`) and morph it into the
+	 * Turn a description into a command (`??!`/`??!!`) or an omp prompt (`??`) and morph it into the
 	 * composer. Never sends or runs anything.
 	 */
 	async cast(request: CastRequest): Promise<void> {

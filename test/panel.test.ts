@@ -98,7 +98,7 @@ describe("panel state", () => {
 		const tab = wrapAutocomplete(provider, { find: (query, kind) => findSpells(book, query, 8, kind), onPick() {} });
 		const find = (query: string, kind: Spell["kind"]) => findSpells(book, query, 50, kind).map(match => match.spell);
 		for (const query of ["disk", "dsik", "usage", "du", ""]) {
-			const line = `?! ${query}`;
+			const line = `??! ${query}`;
 			const listed = await tab.getForceFileSuggestions!([line], 0, line.length);
 			expect((listed?.items ?? []).map(item => item.label)).toEqual(panelSpells(find, query).map(entry => entry.spell.words));
 		}
@@ -135,11 +135,11 @@ describe("panel state", () => {
 
 	test("a recent cast shows what was asked, model, time, outcome, each lookup and its log", () => {
 		expect(castLine(CAST)).toEqual({
-			label: "? make settings appear on the configure page",
+			label: "?? make settings appear on the configure page",
 			detail: "anthropic/claude-haiku-5-5:low · 8.2s · landed · 2 lookups",
 		});
 		expect(castDetail(CAST)).toEqual([
-			["Asked", "? make settings appear on the configure page"],
+			["Asked", "?? make settings appear on the configure page"],
 			["Model", "anthropic/claude-haiku-5-5:low"],
 			["Outcome", "landed"],
 			["Landed", "Move Spellbook's settings to omp.settings"],
@@ -152,7 +152,7 @@ describe("panel state", () => {
 			["Log", CAST.file],
 		]);
 		const failed: CastSummary = { ...CAST, kind: "shell", sigil: "!!", outcome: "model error", reason: "rate limited", landed: undefined, lookups: [] };
-		expect(castLine(failed).label).toBe("?!! make settings appear on the configure page");
+		expect(castLine(failed).label).toBe("??!! make settings appear on the configure page");
 		expect(castDetail(failed)).toContainEqual(["Outcome", "model error: rate limited"]);
 	});
 
@@ -222,7 +222,7 @@ describe("the panel", () => {
 		expect(component.props().items?.[0]).toMatchObject({ label: "Style", detail: "diff" });
 		component.action("tab", "casts");
 		expect(component.props().tab).toBe("casts");
-		expect(component.props().items?.[0]).toMatchObject({ label: "? make settings appear on the configure page" });
+		expect(component.props().items?.[0]).toMatchObject({ label: "?? make settings appear on the configure page" });
 	});
 
 	test("Recent casts previews the selected cast's lookups and log; no casts says so", () => {

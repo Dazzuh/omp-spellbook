@@ -285,8 +285,8 @@ export default function spellbook(pi: ExtensionAPI): void {
 						casts: () => recentCasts(castsFolder()),
 						land: spell => {
 							const from = ctx.ui.getEditorText();
-							// The composer's own `?!!` or `!!` keeps a command's output out of context, as Tab does.
-							const sigil = /^\s*\?!!|^\s*!!/.test(from) ? "!!" : "!";
+							// The composer's own `??!!` or `!!` keeps a command's output out of context, as Tab does.
+							const sigil = /^\s*\?\?!!|^\s*!!/.test(from) ? "!!" : "!";
 							book.pick(
 								spell.kind === "command"
 									? { kind: "command", from, sigil, words: spell.words, command: spell.command }
@@ -317,7 +317,7 @@ export default function spellbook(pi: ExtensionAPI): void {
 				case "cast":
 				case "prompt": {
 					const kind = sub.toLowerCase() === "cast" ? "shell" : "prompt";
-					const request = parseCast(`${kind === "shell" ? "?!" : "?"} ${arg}`);
+					const request = parseCast(`${kind === "shell" ? "??!" : "??"} ${arg}`);
 					if (request?.kind !== kind) {
 						const usage = `Usage: /spellbook ${sub.toLowerCase()} <description>`;
 						if (ctx.hasUI) ctx.ui.notify(usage, "warning");

@@ -11,13 +11,13 @@ export interface LookupPlaces {
 	skillFolders: readonly string[];
 }
 
-/** The model's reply for `?`: the prompt to land and what sending it does. */
+/** The model's reply for `??`: the prompt to land and what sending it does. */
 export interface PromptAnswer {
 	text: string;
 	explain: string;
 }
 
-/** The model's reply for `?!`/`?!!`: the command to land, what it does, and the model's destructive flag. */
+/** The model's reply for `??!`/`??!!`: the command to land, what it does, and the model's destructive flag. */
 export interface CastAnswer extends PromptAnswer {
 	destructive: boolean;
 }
@@ -33,7 +33,7 @@ function lookupLines(places: LookupPlaces): string[] {
 	];
 }
 
-/** The line before the user's rules in the `?` system prompt. */
+/** The line before the user's rules in the `??` system prompt. */
 export const RULES_FRAMING = "These are the rules the agent you're writing for works under; write a prompt that fits them.";
 
 /**
@@ -53,7 +53,7 @@ export function writerRules(rules: readonly Rule[]): Rule[] {
 }
 
 /**
- * System prompt for `?`: write the prompt the user will send to omp's agent. `rules` (already
+ * System prompt for `??`: write the prompt the user will send to omp's agent. `rules` (already
  * {@link writerRules}) follow the framing line, each one's content exactly as omp holds it.
  */
 export function promptSystemPrompt(places: LookupPlaces, rules: readonly Rule[] = []): string {
@@ -69,7 +69,7 @@ export function promptSystemPrompt(places: LookupPlaces, rules: readonly Rule[] 
 	].join("\n");
 }
 
-/** System prompt for `?!`/`?!!`: write the shell command for omp's `!` line. */
+/** System prompt for `??!`/`??!!`: write the shell command for omp's `!` line. */
 export function shellSystemPrompt(places: LookupPlaces, shell: ShellInfo, os: string): string {
 	const name = shell.family === "sh" ? "POSIX sh" : shell.family;
 	return [
@@ -100,14 +100,14 @@ function envelope(reply: string): Record<string, unknown> | undefined {
 	return undefined;
 }
 
-/** The `?` answer in a reply; `text` exactly as the model wrote it. Undefined when the reply has none. */
+/** The `??` answer in a reply; `text` exactly as the model wrote it. Undefined when the reply has none. */
 export function parsePromptReply(reply: string): PromptAnswer | undefined {
 	const value = envelope(reply);
 	if (typeof value?.text !== "string" || !value.text.trim()) return undefined;
 	return { text: value.text, explain: typeof value.explain === "string" ? value.explain : "" };
 }
 
-/** The `?!` answer in a reply; `text` exactly as the model wrote it. Undefined when the reply has none. */
+/** The `??!` answer in a reply; `text` exactly as the model wrote it. Undefined when the reply has none. */
 export function parseShellReply(reply: string): CastAnswer | undefined {
 	const answer = parsePromptReply(reply);
 	if (!answer) return undefined;

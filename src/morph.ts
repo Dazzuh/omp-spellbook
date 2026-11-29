@@ -20,9 +20,9 @@ const NOISE = "!#$%&*+-/<=>?@^_~abcdefghijklmnopqrstuvwxyz0123456789";
 
 type Op = { k: "keep" | "del" | "ins"; c: string };
 
-/** Split a composer text into its leading sigil (`? `, `?! `, `?!! `, `!`, `!!`) and the rest. */
+/** Split a composer text into its leading sigil (`?? `, `??! `, `??!! `, `!`, `!!`) and the rest. */
 function splitSigil(text: string): [string, string] {
-	const match = /^\s*(?:\?(?:!!?)?(?![?!])[ \t]*|!!?)/.exec(text);
+	const match = /^\s*(?:\?\?(?:!!?)?(?![?!])[ \t]*|!!?)/.exec(text);
 	const sigil = match?.[0] ?? "";
 	return [sigil, text.slice(sigil.length)];
 }
@@ -93,7 +93,7 @@ function diffFrames(from: string, to: string): Frame[] {
 		const dCut = Math.round(dels * Math.min(1, s / (steps * 0.55)));
 		const iCut = Math.round(ins * Math.max(0, (s - steps * 0.35) / (steps * 0.65)));
 		const out = new FrameBuilder();
-		// The `?` stays until the last frame: once the line starts with `!`, omp's bash mode hands the
+		// The `??` stays until the last frame: once the line starts with `!`, omp's bash mode hands the
 		// colours to the terminal's syntax highlighter and the red/green would vanish mid-morph.
 		out.push(s < steps ? fromSigil : toSigil);
 		let d = 0;

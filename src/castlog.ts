@@ -27,7 +27,7 @@ export function castFileName(now: Date, id: string): string {
 
 /** What the log records about a cast before it runs. */
 export interface CastStart {
-	/** `prompt` for `?`, `shell` for `?!`/`?!!`. */
+	/** `prompt` for `??`, `shell` for `??!`/`??!!`. */
 	kind: "prompt" | "shell";
 	/** `!` or `!!` for a shell cast. */
 	sigil?: "!" | "!!";

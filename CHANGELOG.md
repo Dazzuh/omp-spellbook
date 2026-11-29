@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- **Spells start with `??`.** `?`, `?!` and `?!!` are now `??`, `??!` and `??!!`: omp 19 claims a leading `?` in the
+  composer for its `/btw` shortcut, and omp leaves `??` alone. `?`, `???` and `??!!!` are not spells. Saved spells,
+  Tab, the chip and the panel all use the new prefixes.
+
 ## 0.3.0
 
 - **The `?` writer gets your rules.** Each `?` cast reads omp's rules at that moment and gives the model every rule

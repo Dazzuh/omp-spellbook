@@ -97,10 +97,10 @@ export function took(ms: number | undefined): string {
 	return ms === undefined ? "?" : `${(ms / 1000).toFixed(1)}s`;
 }
 
-/** A cast's prefix as typed: `?`, `?!` or `?!!`. */
+/** A cast's prefix as typed: `??`, `??!` or `??!!`. */
 function castPrefix(cast: CastSummary): string {
-	if (cast.kind === "prompt") return "?";
-	return cast.sigil === "!!" ? "?!!" : "?!";
+	if (cast.kind === "prompt") return "??";
+	return cast.sigil === "!!" ? "??!!" : "??!";
 }
 
 /** One Recent casts row: what was asked, then model, time and outcome. */
@@ -361,7 +361,7 @@ export class SpellbookPanel {
 				items: this.#spells.map(({ id, spell }) => ({
 					id,
 					label: spell.words,
-					detail: spell.kind === "command" ? `! ${spell.command}` : `? ${spell.prompt.split(/\r?\n/, 1)[0]}`,
+					detail: spell.kind === "command" ? `! ${spell.command}` : `?? ${spell.prompt.split(/\r?\n/, 1)[0]}`,
 					facts: { uses: spell.uses, last: age(spell.lastUsed) },
 				})),
 				order: [

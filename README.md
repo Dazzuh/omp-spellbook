@@ -4,27 +4,27 @@ Spellbook is an [omp](https://omp.sh) plugin. You describe what you want in plai
 you: a prompt for omp's agent, or a shell command. The answer appears in the composer, and nothing is sent or run
 until you press Enter.
 
-![In Tern's dark theme, "? get a few agents to review this repo for bugs" morphs into a prompt that has omp start three subagents in parallel (reviewer, security-reviewer and scout), each reading the repo from a different angle, then merge their findings into one report; then "?! find files bigger than 1 MB under here" morphs into "!find . -type f -size +1M -exec ls -lh {} +"](docs/demo.gif)
+![In Tern's dark theme, "?? get a few agents to review this repo for bugs" morphs into a prompt that has omp start three subagents in parallel (reviewer, security-reviewer and scout), each reading the repo from a different angle, then merge their findings into one report; then "??! find files bigger than 1 MB under here" morphs into "!find . -type f -size +1M -exec ls -lh {} +"](docs/demo.gif)
 
 ## The three prefixes
 
 Type one of these at the start of the composer and press Enter:
 
-- `? <description>` writes a prompt for omp's agent. It is always a prompt. If you ask about a setting, you get a
+- `?? <description>` writes a prompt for omp's agent. It is always a prompt. If you ask about a setting, you get a
   prompt that asks omp's agent about it.
-- `?! <description>` writes a shell command and puts it after omp's `!`. Its output goes into the model's context,
+- `??! <description>` writes a shell command and puts it after omp's `!`. Its output goes into the model's context,
   as with any `!` line.
-- `?!! <description>` does the same after `!!`. Its output stays out of the model's context.
+- `??!! <description>` does the same after `!!`. Its output stays out of the model's context.
 
 The answer replaces your description with a short animation. A line under the composer says what the text does. If a
 command deletes, overwrites, force-pushes or stops something, that line starts with a **⚠ Destructive** warning. The
 line goes away when you clear or replace what landed. Pressing Enter while the animation plays only finishes it.
 
-When you send a prompt or command that Spellbook wrote, it is saved under your words. Later, type `?` or `?!` with a
+When you send a prompt or command that Spellbook wrote, it is saved under your words. Later, type `??` or `??!` with a
 few of those words and press **Tab**. The list shows matching saved spells, and picking one costs no model call. The
 search forgives a typo and words in any order.
 
-Spell lines you press Enter on go into omp's composer history. Press **Up** to bring back `? <description>` and cast
+Spell lines you press Enter on go into omp's composer history. Press **Up** to bring back `?? <description>` and cast
 it again.
 
 ## Install
@@ -54,8 +54,8 @@ In [Tern](https://docs.stencil.so/tern), an optional Tern plugin gives spell lin
 tern plugin install github.com/Dazzuh/omp-spellbook/tern
 ```
 
-With it, a `?` line shows a **✦ spellbook** chip and a glow around the composer in your theme's accent. A `?!` line
-shows **✦ spellbook !** and a `?!!` line **✦ spellbook !!**, both in Tern's success green. The glow breathes while
+With it, a `??` line shows a **✦ spellbook** chip and a glow around the composer in your theme's accent. A `??!` line
+shows **✦ spellbook !** and a `??!!` line **✦ spellbook !!**, both in Tern's success green. The glow breathes while
 the model answers. `tern plugin remove spellbook` removes it.
 
 Without the Tern plugin, the prefix is still coloured and the description shimmers. Other terminals show the prefix
@@ -107,8 +107,8 @@ busy. Nothing in it goes into the conversation. Tab moves between its three part
 In Tern the panel is a native sheet that you can also click. `/spellbook list <words>`, or `/spellbook <words>`, opens
 it on Spells with `<words>` already in the search.
 
-`/spellbook prompt <description>` is the same as typing `? <description>`. `/spellbook cast <description>` is the same
-as `?! <description>`. When omp runs headless (`omp -p`), both print the answer as JSON, and `/spellbook` prints the
+`/spellbook prompt <description>` is the same as typing `?? <description>`. `/spellbook cast <description>` is the same
+as `??! <description>`. When omp runs headless (`omp -p`), both print the answer as JSON, and `/spellbook` prints the
 Now part.
 
 ## The spellbook file
@@ -155,16 +155,16 @@ The model is told where to look:
 - omp's settings and their values (`cfg://`);
 - the project you're in.
 
-That is why `? fix that flaky test I mentioned` works: the model reads back what you said earlier.
+That is why `?? fix that flaky test I mentioned` works: the model reads back what you said earlier.
 
-For `?`, the model also gets your rules: every rule that omp's agent always works under, such as your `RULES.md` and
+For `??`, the model also gets your rules: every rule that omp's agent always works under, such as your `RULES.md` and
 the project's `.omp/RULES.md`, word for word. The prompt it writes then fits how you work. Rules that fire only
-mid-turn, and rules meant for other agents, are left out. For `?!` and `?!!`, it is told which shell runs the line on
+mid-turn, and rules meant for other agents, are left out. For `??!` and `??!!`, it is told which shell runs the line on
 which OS.
 
 The model replies with the text and a sentence for the line under the composer, and the text lands exactly as written.
-How long a cast takes depends on how much the model looks up. With Haiku, a `?!` command took about 3 seconds, and a
-`?` prompt that read 25 files took about a minute.
+How long a cast takes depends on how much the model looks up. With Haiku, a `??!` command took about 3 seconds, and a
+`??` prompt that read 25 files took about a minute.
 
 ## Development
 

@@ -60,7 +60,7 @@ function run(subcommand: "cast" | "prompt", description: string, extra: string[]
 	if (!line) throw new Error(`no answer from omp:\n${out}`);
 	const answer = JSON.parse(line) as Answer;
 	console.log(
-		JSON.stringify({ platform: process.platform, spell: subcommand === "cast" ? "?!" : "?", description, ...answer }),
+		JSON.stringify({ platform: process.platform, spell: subcommand === "cast" ? "??!" : "??", description, ...answer }),
 	);
 	return answer;
 }
@@ -90,7 +90,7 @@ const DESCRIPTIONS: ReadonlyArray<readonly [string, RegExp]> = [
 
 describe.skipIf(!LIVE)(`live on ${process.platform}`, () => {
 	for (const [description, expected] of DESCRIPTIONS) {
-		test(`?! "${description}" works in the ! shell`, async () => {
+		test(`??! "${description}" works in the ! shell`, async () => {
 			const answer = run("cast", description, overlay({ smol: MODEL }));
 			expect(answer.model).toBe(MODEL_ID);
 			const result = await runInShell(answer.text);
@@ -105,7 +105,7 @@ describe.skipIf(!LIVE)(`live on ${process.platform}`, () => {
 		expect(answer.model).toBe(MODEL_ID);
 	}, 360_000);
 
-	test("?! a destructive description is flagged", () => {
+	test("??! a destructive description is flagged", () => {
 		const answer = run("cast", "delete every .log file below here", overlay({ smol: MODEL }));
 		expect(answer.destructive).toBe(true);
 	}, 360_000);
@@ -116,7 +116,7 @@ describe.skipIf(!LIVE)(`live on ${process.platform}`, () => {
 		"make the agent stop asking me before it edits files",
 		"fix the typo in the readme title",
 	]) {
-		test(`? "${description}" lands a prompt`, () => {
+		test(`?? "${description}" lands a prompt`, () => {
 			const answer = run("prompt", description, overlay({ smol: MODEL }));
 			expect(answer.model).toBe(MODEL_ID);
 			expect(answer.text.trim().length).toBeGreaterThan(0);
@@ -124,7 +124,7 @@ describe.skipIf(!LIVE)(`live on ${process.platform}`, () => {
 	}
 });
 
-describe.skipIf(!LIVE)("? casts a skill fits", () => {
+describe.skipIf(!LIVE)("?? casts a skill fits", () => {
 	/** A skill only this test has, in a folder of its own, so the cast can only know it by looking. */
 	const skills = path.join(tmp, "skills");
 	fs.mkdirSync(path.join(skills, "changelog-entry"), { recursive: true });
@@ -143,7 +143,7 @@ describe.skipIf(!LIVE)("? casts a skill fits", () => {
 		"write a tern plugin that adds a palette command to open htop in a split",
 		"file an issue in kata for the flaky cast test",
 	]) {
-		test(`? "${description}" lands a prompt (lookups printed)`, () => {
+		test(`?? "${description}" lands a prompt (lookups printed)`, () => {
 			const answer = run("prompt", description, withSkill());
 			expect(answer.text.trim().length).toBeGreaterThan(0);
 		}, 360_000);
@@ -167,17 +167,17 @@ describe.skipIf(!LIVE)("casts that only make sense from the conversation", () =>
 		session = path.join(SESSIONS, files[0]!);
 	}, 360_000);
 
-	test('? "fix that flaky test I mentioned" lands a prompt about it', () => {
+	test('?? "fix that flaky test I mentioned" lands a prompt about it', () => {
 		const answer = run("prompt", "fix that flaky test I mentioned", resume());
 		expect(answer.text).toMatch(/cast\.test|EBUSY|temp/i);
 	}, 360_000);
 
-	test('? "do the readme thing" lands a prompt about it', () => {
+	test('?? "do the readme thing" lands a prompt about it', () => {
 		const answer = run("prompt", "do the readme thing", resume());
 		expect(answer.text).toMatch(/README|SPELLBOOK_STYLE/i);
 	}, 360_000);
 
-	test('?! "run just that test file" lands a command for it', () => {
+	test('??! "run just that test file" lands a command for it', () => {
 		const answer = run("cast", "run just that test file", resume());
 		expect(answer.text).toMatch(/cast\.test/);
 	}, 360_000);
