@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { fuzzyRank } from "@oh-my-pi/pi-tui";
+import { fuzzyRank } from "@oh-my-pi/pi-coding-agent/utils/fuzzy";
 
 /** One saved shell command, filed under the words that asked for it. */
 export interface CommandSpell {

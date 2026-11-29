@@ -29,11 +29,6 @@ export interface SpellbookUi {
 	/** Show (or with undefined, clear) the plain-words line under the composer. */
 	setLine(line: string | undefined): void;
 	notify(message: string, type?: "info" | "warning" | "error"): void;
-	/**
-	 * Put a line the user pressed Enter on into the composer's history (Up/Down), as omp does for
-	 * what it sends itself; omp never records a line an `input` hook took.
-	 */
-	remember(text: string): void;
 }
 
 /** A cast's answer: the model's name, what it looked up, a note for the line under the composer (why the configured model wasn't used), and how to log its end. */
@@ -153,11 +148,10 @@ export class Spellbook {
 	}
 
 	/**
-	 * The `input` hook: a `?`, `?!` or `?!!` line is taken, put in the composer's history and cast
-	 * (returns `{ handled: true }`). Enter during a morph is taken too and finishes the morph, so a
-	 * half-drawn spell never goes out; that Enter sent nothing, so nothing goes into history. A sent
-	 * prompt spell is saved; a `!` line keeps a pending spell for `user_bash` to save; anything else
-	 * drops it and any cast still in flight.
+	 * The `input` hook: a `?`, `?!` or `?!!` line is taken and cast (returns `{ handled: true }`). Enter during a
+	 * morph is taken too and finishes the morph, so a half-drawn spell never goes out; that Enter sent nothing. A sent
+	 * prompt spell is saved; a `!` line keeps a pending spell for `user_bash` to save; anything else drops it and any
+	 * cast still in flight.
 	 */
 	onInput(text: string): { handled: true } | undefined {
 		const target = this.#morphTarget;
@@ -168,7 +162,6 @@ export class Spellbook {
 		}
 		const cast = parseCast(text);
 		if (cast) {
-			this.deps.ui.remember(text);
 			void this.cast(cast);
 			return { handled: true };
 		}
@@ -338,8 +331,7 @@ export class Spellbook {
 			const frame = frames[index++]!;
 			const last = index >= frames.length;
 			this.#morphTarget = last ? undefined : to;
-			display.frame = last ? undefined : frame;
-			display.editor?.invalidate();
+			display.frame.set(last ? undefined : frame);
 			ui.setText(frame.text);
 			shown = frame.text;
 			if (!last) this.#morphTimer = this.deps.setTimeout(step, FRAME_MS);
@@ -347,18 +339,15 @@ export class Spellbook {
 		step();
 	}
 
-	/** Mark `text` as the line waiting on the model (it pulses; Tern's glow breathes), or none, and redraw. */
+	/** Mark `text` as the line waiting on the model (it pulses), or none. */
 	#setCasting(text: string | undefined): void {
 		const { display } = this.deps;
-		if (display.casting === text) return;
-		display.casting = text;
-		display.editor?.invalidate();
-		display.repaint?.();
+		if (display.casting() === text) return;
+		display.casting.set(text);
 	}
 
 	#endFrame(): void {
-		this.deps.display.frame = undefined;
-		this.deps.display.editor?.invalidate();
+		this.deps.display.frame.set(undefined);
 	}
 
 	#stopMorph(): void {

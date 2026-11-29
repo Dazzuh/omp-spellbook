@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { visibleWidth } from "@oh-my-pi/pi-tui";
+import type { KeyEvent } from "@oh-my-pi/pi-tui";
 import { type CompletionProvider, wrapAutocomplete } from "../src/autocomplete";
 import { addPromptSpell, addSpell, type Book, emptyBook, findSpells, forgetSpell, type Spell } from "../src/book";
 import type { CastSummary } from "../src/castlog";
 import { age, castDetail, castLine, nowRows, panelSpells, SpellbookPanel } from "../src/panel";
 
-const KEY = { esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", up: "\x1b[A", down: "\x1b[B", enter: "\r", ctrlX: "\x18" };
+/** A printable key, as the picker hands it to the panel. */
+const typed = (text: string) => ({ id: text, text, kind: "press" }) as KeyEvent;
+/** A named key (Backspace, arrows, Home, End) the search field edits. */
+const named = (id: string) => ({ id, kind: "press" }) as KeyEvent;
 const at = (iso: string) => new Date(iso);
 
 function sampleBook(): Book {
@@ -34,20 +37,21 @@ const CAST: CastSummary = {
 
 /** A panel over `book`, recording what it was asked to do. */
 function panel(initial: Book, casts: CastSummary[] = [CAST]) {
-	const state = { book: initial, landed: [] as Spell[], closed: 0, renders: 0 };
+	const state = { book: initial, landed: [] as Spell[], closed: 0 };
 	const component = new SpellbookPanel({
 		find: (query, kind) => findSpells(state.book, query, 50, kind).map(match => match.spell),
-		now: () => nowRows({
-			style: "diff",
-			bookFile: "C:/agent/spellbook/book.json",
-			modelSetting: "@smol",
-			model: "anthropic/claude-haiku-5-5:low",
-			fallback: undefined,
-			shell: "C:/Program Files/Git/bin/bash.exe",
-			castsDir: "C:/agent/spellbook/casts",
-			problems: [],
-			overrides: [],
-		}),
+		now: () =>
+			nowRows({
+				style: "diff",
+				bookFile: "C:/agent/spellbook/book.json",
+				modelSetting: "@smol",
+				model: "anthropic/claude-haiku-5-5:low",
+				fallback: undefined,
+				shell: "C:/Program Files/Git/bin/bash.exe",
+				castsDir: "C:/agent/spellbook/casts",
+				problems: [],
+				overrides: [],
+			}),
 		casts: () => casts,
 		land: spell => state.landed.push(spell),
 		forget: spell => {
@@ -57,11 +61,10 @@ function panel(initial: Book, casts: CastSummary[] = [CAST]) {
 			return state.book.entries.length < before;
 		},
 		close: () => state.closed++,
-		requestRender: () => state.renders++,
-		paint: (_color, text) => text,
 	});
+	/** Types `text` the way the picker hands unconsumed keys to the panel. */
 	const type = (text: string) => {
-		for (const char of text) component.handleInput(char);
+		for (const char of text) component.key(typed(char));
 	};
 	return { component, state, type };
 }
@@ -166,94 +169,94 @@ describe("the panel", () => {
 	test("typing searches Spells; Enter lands the selected spell and closes", () => {
 		const { component, state, type } = panel(sampleBook());
 		type("gti");
-		component.handleInput(KEY.enter);
+		component.action("land", undefined);
 		expect(state.landed.map(spell => spell.words)).toEqual(["git log recent commits"]);
 		expect(state.closed).toBe(1);
 	});
 
+	test("the search field edits at the caret: Backspace, arrows, and whole emoji", () => {
+		const { component, state, type } = panel(sampleBook());
+		type("gitt");
+		component.key(named("backspace"));
+		expect(component.props().query).toBe("git");
+		expect(component.props().cursor).toBe(3);
+		component.key(named("left"));
+		type("x");
+		expect(component.props().query).toBe("gixt");
+		expect(component.props().cursor).toBe(3);
+		component.key(named("end"));
+		type("😀");
+		component.key(named("backspace"));
+		expect(component.props().query).toBe("gixt");
+		expect(state.closed).toBe(0);
+	});
+
 	test("Ctrl+X asks; a second Ctrl+X or Enter forgets; Esc first cancels the question, then closes", () => {
 		const { component, state } = panel(sampleBook());
-		component.handleInput(KEY.ctrlX);
-		expect(component.render(100).join("\n")).toContain('Forget "show disk usage"?');
-		component.handleInput(KEY.esc);
+		component.action("forget", undefined);
+		expect(component.props().confirm?.text).toBe('Forget "show disk usage"?');
+		component.action("cancel", undefined);
 		expect(state.closed).toBe(0);
 		expect(state.book.entries).toHaveLength(3);
-		component.handleInput(KEY.ctrlX);
-		component.handleInput(KEY.ctrlX);
+		component.action("forget", undefined);
+		component.action("forget", undefined);
 		expect(state.book.entries.map(spell => spell.words)).toEqual(["git log recent commits", "review my diff"]);
-		expect(component.render(100).join("\n")).toContain('Forgot "show disk usage".');
-		component.handleInput(KEY.esc);
+		expect(component.props().message).toBe('Forgot "show disk usage".');
+		component.action("close", undefined);
 		expect(state.closed).toBe(1);
 		// Ctrl+X, then Enter, forgets too: Enter answers the question instead of landing.
 		const enter = panel(sampleBook());
-		enter.component.handleInput(KEY.ctrlX);
-		enter.component.handleInput(KEY.enter);
+		enter.component.action("forget", undefined);
+		enter.component.action("land", undefined);
 		expect(enter.state.landed).toEqual([]);
 		expect(enter.state.book.entries).toHaveLength(2);
 		expect(enter.state.closed).toBe(0);
 	});
 
-	test("Tab moves through Spells, Now and Recent casts; each renders within the width", () => {
+	test("Tab moves through Spells, Now and Recent casts; each section's props list its rows", () => {
 		const { component } = panel(sampleBook());
-		const width = 60;
-		const seen: string[] = [];
-		for (let i = 0; i < 3; i++) {
-			const rows = component.render(width);
-			for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(width);
-			seen.push(rows.join("\n"));
-			component.handleInput(KEY.tab);
-		}
-		expect(seen[0]).toContain("Search:");
-		expect(seen[1]).toContain("Change settings  /settings → Plugins");
-		expect(seen[2]).toContain("? make settings appear");
-		expect(component.render(200).join("\n")).toContain("Search:");
-		component.handleInput(KEY.shiftTab);
-		expect(component.section).toBe("casts");
+		expect(component.props().tab).toBe("spells");
+		component.action("tab", "now");
+		expect(component.props().tab).toBe("now");
+		expect(component.props().query).toBeNull();
+		expect(component.props().items?.[0]).toMatchObject({ label: "Style", detail: "diff" });
+		component.action("tab", "casts");
+		expect(component.props().tab).toBe("casts");
+		expect(component.props().items?.[0]).toMatchObject({ label: "? make settings appear on the configure page" });
 	});
 
-	test("Recent casts shows the selected cast's lookups and log; no casts says so", () => {
+	test("Recent casts previews the selected cast's lookups and log; no casts says so", () => {
 		const { component } = panel(sampleBook());
-		component.handleInput(KEY.shiftTab);
-		const text = component.render(200).join("\n");
+		component.action("tab", "casts");
+		const preview = component.preview() as unknown as { props(): Record<string, unknown> } | null;
+		const text = JSON.stringify(preview?.props().items);
 		expect(text).toContain("read omp://marketplace.md");
 		expect(text).toContain("grep getPluginSettings");
 		expect(text).toContain(CAST.file);
 		const empty = panel(emptyBook(), []);
-		empty.component.handleInput(KEY.shiftTab);
-		expect(empty.component.render(80).join("\n")).toContain("No casts logged yet.");
+		empty.component.action("tab", "casts");
+		expect(empty.component.props().empty).toBe("No casts logged yet.");
 	});
 
-	test("in Tern it is a picker sheet whose tabs, rows and buttons drive the same actions", () => {
+	test("the picker's props and handlers drive the same actions", () => {
 		const { component, state } = panel(sampleBook());
-		const cx = { cols: 100, reduceMotion: false, dark: true, supports: (kind: string) => kind === "picker", feature: () => false };
-		expect(component.nativeSheet(cx)).toBe(true);
-		const props = () => {
-			const described = component.describe(cx);
-			if (described?.k !== "picker" || !described.p) throw new Error("not a picker");
-			return described.p;
-		};
-		const sheet = props();
+		const sheet = component.props();
 		expect(sheet.tab).toBe("spells");
 		expect((sheet.items ?? []).map(item => item.label)).toEqual(["show disk usage", "git log recent commits", "review my diff"]);
-		// Unchanged state: the same node, as the describe contract asks.
-		expect(component.describe(cx)).toBe(component.describe(cx));
-		component.handleNativeEvent({ type: "action", key: "", act: "tab", value: "casts", mods: [] });
-		expect(props().tab).toBe("casts");
-		component.handleNativeEvent({ type: "action", key: "", act: "tab", value: "spells", mods: [] });
-		component.handleNativeEvent({ type: "activate", key: "", item: "command:1" });
+		component.action("tab", "casts");
+		component.action("tab", "spells");
+		component.activate("command:1");
 		expect(state.landed.map(spell => spell.words)).toEqual(["git log recent commits"]);
-		component.handleNativeEvent({ type: "action", key: "", act: "close", mods: [] });
+		component.action("close", undefined);
 		expect(state.closed).toBe(2);
 		// Forget asks; Esc on the question keeps the spell and the sheet; Enter (activate) on it forgets.
 		const asked = panel(sampleBook());
-		asked.component.handleNativeEvent({ type: "action", key: "", act: "forget", mods: [] });
-		asked.component.handleNativeEvent({ type: "action", key: "", act: "cancel", mods: [] });
+		asked.component.action("forget", undefined);
+		asked.component.action("cancel", undefined);
 		expect(asked.state.closed).toBe(0);
-		asked.component.handleNativeEvent({ type: "action", key: "", act: "forget", mods: [] });
-		asked.component.handleNativeEvent({ type: "activate", key: "", item: "command:0" });
+		asked.component.action("forget", undefined);
+		asked.component.activate("command:0");
 		expect(asked.state.landed).toEqual([]);
 		expect(asked.state.book.entries).toHaveLength(2);
-		// A terminal without the picker kind gets the rows.
-		expect(component.describe({ ...cx, supports: () => false })).toBeNull();
 	});
 });

@@ -94,7 +94,7 @@ export function helperOptions(
 		enableLsp: false,
 		enableIrc: false,
 		hasUI: false,
-		cacheWarming: false,
+		cacheWarming: "off",
 		// A helper for the user's session: that session keeps the process-wide state and its agent id.
 		bindProcessState: false,
 		// A sub-agent to omp: disposing a top-level ("main") session tears down omp's process-wide

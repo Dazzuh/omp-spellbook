@@ -4,14 +4,13 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { readBook } from "../src/book";
 import { type CompletionProvider, wrapAutocomplete } from "../src/autocomplete";
+import type { ComposerDecoration } from "@oh-my-pi/pi-coding-agent";
 import {
-	type HookableEditor,
-	hookEditor,
-	type MorphDisplay,
+	newMorphDisplay,
 	SHELL_SIGIL_TOKENS,
 	SHIMMER_PERIOD_MS,
 	SPELL_SIGIL_TOKENS,
-	type SpellLook,
+	spellComposerDecorator,
 } from "../src/editor";
 import { SUPERSEDED } from "../src/castlog";
 import type { CastSettle } from "../src/helper";
@@ -47,14 +46,12 @@ function harness(
 		asked: [] as string[],
 		askedPrompts: [] as string[],
 		timers: [] as (() => void)[],
-		/** The composer's Up/Down history, oldest first: what Spellbook remembers and what omp records itself. */
-		recalled: [] as string[],
 		/** How each answered cast was settled for its log. */
 		settled: [] as CastSettle[],
 		/** Each cast's abort signal. */
 		signals: [] as AbortSignal[],
 	};
-	const display: MorphDisplay = { frame: undefined, ternReduceMotion: false, editor: undefined, casting: undefined };
+	const display = newMorphDisplay();
 	const answer: CastAnswer = options.answer ?? { text: "ls -la", explain: "Lists every file here.", destructive: false };
 	const book = new Spellbook({
 		ui: {
@@ -69,14 +66,11 @@ function harness(
 			notify: message => {
 				state.notes.push(message);
 			},
-			remember: text => {
-				state.recalled.push(text);
-			},
 		},
 		display,
 		settings: () => ({ style: options.style ?? "diff", bookPath: "book.json", model: "@smol" }),
 		bookFile: () => path.join(dir, "book.json"),
-		reduceMotion: () => options.reduceMotion === true || display.ternReduceMotion,
+		reduceMotion: () => options.reduceMotion === true,
 		ask: async (description, signal) => {
 			state.asked.push(description);
 			state.signals.push(signal);
@@ -100,11 +94,10 @@ function harness(
 		},
 		paint: (color, text) => `<${color}>${text}</${color}>`,
 	});
-	/** Submit like omp: the editor resets, then the input hook runs; a line the hook leaves, omp records in history. */
+	/** Submit like omp: the editor resets, then the input hook runs. */
 	const submit = (text: string) => {
 		state.text = "";
 		const taken = book.onInput(text);
-		if (!taken) state.recalled.push(text);
 		return taken;
 	};
 	const flush = async () => {
@@ -129,7 +122,7 @@ describe("?! and ?!!", () => {
 		expect(h.state.history[0]).toBe("?! list files here");
 		expect(h.state.history.length).toBeGreaterThan(10);
 		expect(h.state.line).toContain("Lists every file here.");
-		expect(h.display.frame).toBeUndefined();
+		expect(h.display.frame()).toBeUndefined();
 		expect(h.state.asked).toEqual(["list files here"]);
 	});
 
@@ -190,7 +183,7 @@ describe("?! and ?!!", () => {
 		h.state.text = "my own text";
 		while (h.state.timers.length) h.state.timers.shift()!();
 		expect(h.state.text).toBe("my own text");
-		expect(h.display.frame).toBeUndefined();
+		expect(h.display.frame()).toBeUndefined();
 	});
 
 	test("Enter mid-morph never sends a half-drawn command: it finishes the morph and waits", async () => {
@@ -203,7 +196,7 @@ describe("?! and ?!!", () => {
 		expect(h.submit(halfDrawn)).toEqual({ handled: true });
 		expect(h.state.text).toBe("!ls -la");
 		expect(h.state.timers).toHaveLength(0);
-		expect(h.display.frame).toBeUndefined();
+		expect(h.display.frame()).toBeUndefined();
 		// The next Enter is the user's: the full command passes through to omp.
 		expect(h.submit("!ls -la")).toBeUndefined();
 	});
@@ -230,21 +223,6 @@ describe("destructive commands", () => {
 describe("reduce motion", () => {
 	test("motion off: the command appears in one step, no frames", async () => {
 		h = harness({ reduceMotion: true });
-		h.submit("?! list files here");
-		await h.flush();
-		expect(h.state.history).toEqual(["?! list files here", "!ls -la"]);
-	});
-
-	test("Tern's Reduce Motion, read from the editor's describe, also stops the animation", async () => {
-		h = harness();
-		const editor: HookableEditor = {
-			invalidate() {},
-			decorateText: undefined,
-			describeDecorations: undefined,
-			describe: (_cx: { reduceMotion?: boolean }) => "node",
-		};
-		hookEditor(editor, h.display, (_c, t) => t);
-		editor.describe({ reduceMotion: true });
 		h.submit("?! list files here");
 		await h.flush();
 		expect(h.state.history).toEqual(["?! list files here", "!ls -la"]);
@@ -359,106 +337,84 @@ describe("spellbook file and Tab", () => {
 	});
 });
 
-describe("editor hooks", () => {
-	test("during a morph the editor paints marks (ANSI and Tern); otherwise its own hooks run", () => {
-		const display: MorphDisplay = { frame: undefined, ternReduceMotion: false, editor: undefined, casting: undefined };
-		let invalidated = 0;
-		const editor: HookableEditor = {
-			invalidate: () => {
-				invalidated++;
-			},
-			decorateText: (text: string) => `own(${text})`,
-			describeDecorations: (_lines: readonly string[]) => [{ from: 0, to: 1, s: "hide" }],
-			describe: (_cx: { reduceMotion?: boolean }) => "node",
-		};
-		hookEditor(editor, display, (color, text) => `<${color}>${text}</${color}>`);
-		expect(display.editor).toBe(editor);
-		expect(editor.decorateText!("abc", { line: 0, startCol: 0, endCol: 3 })).toBe("own(abc)");
-		expect(editor.describeDecorations!(["!ls"])).toEqual([{ from: 0, to: 1, s: "hide" }]);
+describe("composer decorations", () => {
+	/** A decorator over a fresh display; `motion: false` is reduced motion. */
+	function spellEditor(options: { motion?: boolean } = {}) {
+		const display = newMorphDisplay();
+		return { display, decorate: spellComposerDecorator(display, () => options.motion === false) };
+	}
 
-		display.frame = {
+	/** The decorations without their gradient, which the gradient test checks on its own. */
+	const plain = (decorations: readonly ComposerDecoration[]) => decorations.map(({ gradient: _gradient, ...rest }) => rest);
+
+	test("during a morph the frame's marks paint; otherwise the spell line is styled", () => {
+		const { display, decorate } = spellEditor();
+		display.frame.set({
 			text: "? ab\ncdef",
 			marks: [
 				{ from: 2, to: 3, kind: "gone" },
 				{ from: 6, to: 8, kind: "new" },
 			],
-		};
-		expect(editor.decorateText!("ab", { line: 0, startCol: 2, endCol: 4 })).toBe("<toolDiffRemoved>a</toolDiffRemoved>b");
-		expect(editor.decorateText!("def", { line: 1, startCol: 1, endCol: 4 })).toBe(
-			"<toolDiffAdded>de</toolDiffAdded>f",
-		);
+		});
 		// The prefix keeps the spell's mark through the morph, so Tern's chip and glow last until `!` lands.
-		expect(editor.describeDecorations!(["? ab", "cdef"])).toEqual([
+		expect(plain(decorate("? ab\ncdef"))).toEqual([
 			{ from: 0, to: 2, s: SPELL_SIGIL_TOKENS },
 			{ from: 2, to: 3, s: "toolDiffRemoved" },
 			{ from: 6, to: 8, s: "toolDiffAdded" },
 		]);
-		// A shell spell's frame keeps its own kind's mark, and paints its prefix green in a plain terminal.
-		display.frame = { text: "?!! ab", marks: [{ from: 4, to: 5, kind: "gone" }] };
-		expect(editor.describeDecorations!(["?!! ab"])).toEqual([
+		// A shell spell's frame keeps its own kind's mark.
+		display.frame.set({ text: "?!! ab", marks: [{ from: 4, to: 5, kind: "gone" }] });
+		expect(plain(decorate("?!! ab"))).toEqual([
 			{ from: 0, to: 4, s: SHELL_SIGIL_TOKENS["!!"] },
 			{ from: 4, to: 5, s: "toolDiffRemoved" },
 		]);
-		expect(editor.decorateText!("?!! ab", { line: 0, startCol: 0, endCol: 6 })).toBe(
-			"<success>?!!</success> <toolDiffRemoved>a</toolDiffRemoved>b",
-		);
-		// Once the line is `!…`, it hides behind omp's bash chip as omp's own shell mode does.
-		display.frame = { text: "!!ls", marks: [] };
-		expect(editor.describeDecorations!(["!!ls"])).toEqual([{ from: 0, to: 2, s: "hide" }]);
-		expect(invalidated).toBe(0);
+		// Once the line is `!…`, its sigil hides behind omp's bash chip as omp's own shell mode does.
+		display.frame.set({ text: "!!ls", marks: [] });
+		expect(plain(decorate("!!ls"))).toEqual([{ from: 0, to: 2, s: "hide" }]);
+		// Morph over: a line that is not a spell gets no decorations of Spellbook's own.
+		display.frame.set(undefined);
+		expect(decorate("!!ls")).toEqual([]);
 	});
 
-	/** A hooked editor holding `text`, with a plain-terminal look whose hues print as `<h…>`. */
-	function spellEditor(text: string, options: { motion?: boolean; native?: boolean; now?: number } = {}) {
-		const display: MorphDisplay = { frame: undefined, ternReduceMotion: false, editor: undefined, casting: undefined };
-		const own = [{ from: 0, to: 1, s: "own" }];
-		const editor: HookableEditor = {
-			invalidate() {},
-			decorateText: (t: string) => `own(${t})`,
-			describeDecorations: () => own,
-			describe: () => "node",
-			getText: () => text,
-			focused: true,
-		};
-		const look: SpellLook = {
-			motion: () => options.motion ?? true,
-			hue: degrees => `<h${Math.round(degrees)}>`,
-			native: () => options.native ?? false,
-			now: () => options.now ?? 0,
-		};
-		hookEditor(editor, display, (color, t) => `<${color}>${t}</${color}>`, look);
-		return { editor, display, own, lines: text.split("\n") };
-	}
-
-	test("a ? line in Tern: the prefix carries the plugin's marker pair, the description shimmers like a magic keyword", () => {
-		const { editor, display, lines } = spellEditor("? find big files");
+	test("a ? line: the prefix carries the plugin's marker pair, the description shimmers like a magic keyword", () => {
+		const { display, decorate } = spellEditor();
 		// The marker covers the prefix and the space after it: the chip stands in for both.
-		expect(editor.describeDecorations!(lines)).toEqual([
+		expect(plain(decorate("? find big files"))).toEqual([
 			{ from: 0, to: 2, s: "accent mono" },
 			{ from: 2, to: 16, s: "accent", fx: "shimmer" },
 		]);
-		display.casting = "? find big files";
-		expect(editor.describeDecorations!(lines)).toEqual([
+		display.casting.set("? find big files");
+		expect(plain(decorate("? find big files"))).toEqual([
 			{ from: 0, to: 2, s: "accent mono", fx: "pulse" },
 			{ from: 2, to: 16, s: "accent", fx: "pulse" },
 		]);
 		// Only the line being cast pulses: a spell typed over it while the model answers shimmers.
-		display.casting = "? find big file";
-		expect(editor.describeDecorations!(lines)[1]!.fx).toBe("shimmer");
+		display.casting.set("? find big file");
+		expect(plain(decorate("? find big files"))[1]!.fx).toBe("shimmer");
 	});
 
-	test("?! and ?!! lines in Tern: each kind has its own marker, the description shimmers", () => {
-		expect(spellEditor("?! find big files").editor.describeDecorations!(["?! find big files"])).toEqual([
+	test("the description carries omp's keyword gradient, on the shimmer period", () => {
+		const [, description] = spellEditor().decorate("? find big files");
+		expect(description!.gradient!.stops.length).toBeGreaterThan(1);
+		for (const stop of description!.gradient!.stops) expect(stop).toMatch(/^#[0-9a-f]{6}$/i);
+		expect(description!.gradient!.periodMs).toBe(SHIMMER_PERIOD_MS);
+		const [, still] = spellEditor({ motion: false }).decorate("? find big files");
+		expect(still!.fx).toBeUndefined();
+		expect(still!.gradient!.periodMs).toBeUndefined();
+	});
+
+	test("?! and ?!! lines: each kind has its own marker, the description shimmers", () => {
+		expect(plain(spellEditor().decorate("?! find big files"))).toEqual([
 			{ from: 0, to: 3, s: "success mono" },
 			{ from: 3, to: 17, s: "accent", fx: "shimmer" },
 		]);
-		expect(spellEditor("  ?!!list it").editor.describeDecorations!(["  ?!!list it"])).toEqual([
+		expect(plain(spellEditor().decorate("  ?!!list it"))).toEqual([
 			{ from: 2, to: 5, s: "success mono strong" },
 			{ from: 5, to: 12, s: "accent", fx: "shimmer" },
 		]);
-		const { editor, display, lines } = spellEditor("?! find big files");
-		display.casting = "?! find big files";
-		expect(editor.describeDecorations!(lines)[0]).toEqual({ from: 0, to: 3, s: "success mono", fx: "pulse" });
+		const { display, decorate } = spellEditor();
+		display.casting.set("?! find big files");
+		expect(plain(decorate("?! find big files"))[0]).toEqual({ from: 0, to: 3, s: "success mono", fx: "pulse" });
 	});
 
 	test("the three markers are distinct, coloured, never hidden, and never a pair omp emits in the composer", () => {
@@ -483,9 +439,9 @@ describe("editor hooks", () => {
 	});
 
 	test("reduced motion: no shimmer, no pulse; the look stays", () => {
-		const { editor, display, lines } = spellEditor("? find big files", { motion: false });
-		display.casting = "? find big files";
-		expect(editor.describeDecorations!(lines)).toEqual([
+		const { display, decorate } = spellEditor({ motion: false });
+		display.casting.set("? find big files");
+		expect(plain(decorate("? find big files"))).toEqual([
 			{ from: 0, to: 2, s: "accent mono" },
 			{ from: 2, to: 16, s: "accent" },
 		]);
@@ -493,16 +449,12 @@ describe("editor hooks", () => {
 
 	test("a bare ?, ?! or ?!! is already a spell: the prefix is marked before any words are typed", () => {
 		const cases = [
-			["?", 0, 1, 1, "accent mono", "accent"],
-			["?! ", 0, 2, 3, "success mono", "success"],
-			["  ?!!", 2, 5, 5, "success mono strong", "success"],
+			["?", 0, 1, "accent mono"],
+			["?! ", 0, 3, "success mono"],
+			["  ?!!", 2, 5, "success mono strong"],
 		] as const;
-		for (const [text, from, to, lead, s, color] of cases) {
-			const { editor, lines } = spellEditor(text);
-			expect(editor.describeDecorations!(lines)).toEqual([{ from, to: lead, s }]);
-			expect(editor.decorateText!(text, { line: 0, startCol: 0, endCol: text.length })).toBe(
-				`${text.slice(0, from)}<${color}>${text.slice(from, to)}</${color}>${text.slice(to)}`,
-			);
+		for (const [text, from, lead, s] of cases) {
+			expect(plain(spellEditor().decorate(text))).toEqual([{ from, to: lead, s }]);
 		}
 	});
 
@@ -519,58 +471,24 @@ describe("editor hooks", () => {
 		"what? no",
 		"?\nnot a spell",
 	]) {
-		test(`not a spell, omp's own decorations: ${JSON.stringify(text)}`, () => {
-			const { editor, own, lines } = spellEditor(text);
-			expect(editor.describeDecorations!(lines)).toBe(own);
-			expect(editor.decorateText!(text, { line: 0, startCol: 0, endCol: text.length })).toBe(`own(${text})`);
+		test(`not a spell, so Spellbook adds no decorations: ${JSON.stringify(text)}`, () => {
+			expect(spellEditor().decorate(text)).toEqual([]);
 		});
 	}
-
-	test("a ? line in a plain terminal: the ? in accent, the description in the keyword hue sweep", () => {
-		const text = "? ab\ncd";
-		const still = spellEditor(text, { motion: false }).editor;
-		// Five description characters ("ab\ncd") over 14 stops of 265°→325°: a 0, b 2, c 8, d 11.
-		expect(still.decorateText!("? ab", { line: 0, startCol: 0, endCol: 4 })).toBe(
-			"<accent>?</accent> <h265>a<h274>b\x1b[39m",
-		);
-		expect(still.decorateText!("cd", { line: 1, startCol: 0, endCol: 2 })).toBe("<h299>c<h312>d\x1b[39m");
-		// With motion the sweep rotates with the clock, as omp's keyword shimmer does: half a period on, c 1, d 4.
-		const moving = spellEditor(text, { now: SHIMMER_PERIOD_MS / 2 }).editor;
-		expect(moving.decorateText!("cd", { line: 1, startCol: 0, endCol: 2 })).toBe("<h269>c<h282>d\x1b[39m");
-	});
-
-	test("the hue sweep never splits a character outside the BMP", () => {
-		const text = "? a🔥b";
-		const painted = spellEditor(text, { motion: false }).editor.decorateText!(text, { line: 0, startCol: 0, endCol: text.length });
-		expect(painted).toContain("🔥");
-		expect(painted.replace(/<[^>]*>|\x1b\[39m/g, "")).toBe(text);
-	});
-
-	test("a ?! line in a plain terminal: the prefix in success green, the description in the hue sweep", () => {
-		const still = spellEditor("?!! ab", { motion: false }).editor;
-		expect(still.decorateText!("?!! ab", { line: 0, startCol: 0, endCol: 6 })).toBe(
-			"<success>?!!</success> <h265>a<h295>b\x1b[39m",
-		);
-	});
 });
 
 describe("composer changes", () => {
-	test("omp's onChange, set after the hooks, still runs, and Spellbook hears each change after it", () => {
-		const display: MorphDisplay = { frame: undefined, ternReduceMotion: false, editor: undefined, casting: undefined };
+	test("Spellbook hears each composer text once, after the draw that saw it", async () => {
+		const display = newMorphDisplay();
 		const heard: string[] = [];
-		display.onText = text => heard.push(`spellbook:${text}`);
-		const editor: HookableEditor = {
-			invalidate() {},
-			decorateText: undefined,
-			describeDecorations: undefined,
-			describe: () => "node",
-		};
-		hookEditor(editor, display, (_c, t) => t);
-		// omp's input controller assigns its handler once the editor exists.
-		editor.onChange = text => heard.push(`omp:${text}`);
-		editor.onChange?.("? hi");
-		editor.onChange?.("");
-		expect(heard).toEqual(["omp:? hi", "spellbook:? hi", "omp:", "spellbook:"]);
+		display.onText = text => heard.push(text);
+		const decorate = spellComposerDecorator(display, () => false);
+		decorate("? hi");
+		decorate("? hi");
+		decorate("");
+		expect(heard).toEqual([]);
+		await Promise.resolve();
+		expect(heard).toEqual(["? hi", ""]);
 	});
 });
 
@@ -636,35 +554,13 @@ describe("the line under the composer", () => {
 	});
 });
 
-describe("composer history", () => {
-	test("every spell line sent goes into history, in the order lines were entered", async () => {
-		h = harness({ reduceMotion: true });
-		h.submit("?! list files here");
-		await h.flush();
-		h.submit(h.state.text);
-		h.submit("? review this repo");
-		await h.flush();
-		h.submit("?!! list files here");
-		await h.flush();
-		expect(h.state.recalled).toEqual(["?! list files here", "!ls -la", "? review this repo", "?!! list files here"]);
-	});
-
-	test("a landed result that is wiped, never sent, stays out of history", async () => {
-		h = harness({ reduceMotion: true });
-		h.submit("? review this repo");
-		await h.flush();
-		h.state.text = "";
-		h.book.onTextChange("");
-		expect(h.state.recalled).toEqual(["? review this repo"]);
-	});
-
-	test("Enter that only finishes a morph sends nothing and records nothing", async () => {
+describe("a morph", () => {
+	test("Enter that only finishes a morph is taken and sends nothing", async () => {
 		h = harness();
 		h.submit("?! list files here");
 		for (let i = 0; i < 5; i++) await Promise.resolve();
 		h.state.timers.shift()!();
 		expect(h.submit(h.state.text)).toEqual({ handled: true });
-		expect(h.state.recalled).toEqual(["?! list files here"]);
 	});
 });
 
@@ -672,15 +568,12 @@ describe("casting state", () => {
 	test("the spell line is marked as casting while the model answers, and not once the command lands", async () => {
 		const { promise: gate, resolve: release } = Promise.withResolvers<void>();
 		h = harness({ gate });
-		let repaints = 0;
-		h.display.repaint = () => repaints++;
 		h.submit("?! list files here");
 		await Promise.resolve();
-		expect(h.display.casting).toBe("?! list files here");
-		expect(repaints).toBeGreaterThan(0);
+		expect(h.display.casting()).toBe("?! list files here");
 		release();
 		await h.flush();
-		expect(h.display.casting).toBeUndefined();
+		expect(h.display.casting()).toBeUndefined();
 		expect(h.state.text).toBe("!ls -la");
 	});
 
@@ -692,7 +585,7 @@ describe("casting state", () => {
 		h.submit("never mind");
 		release();
 		await h.flush();
-		expect(h.display.casting).toBeUndefined();
+		expect(h.display.casting()).toBeUndefined();
 		expect(h.state.text).toBe("");
 	});
 });
@@ -777,8 +670,8 @@ describe("/spellbook cast", () => {
 	});
 });
 
-describe("composer history in omp", () => {
-	test("a ? line the input hook takes goes to omp's editor history; a line it leaves does not", async () => {
+describe("the composer in omp", () => {
+	test("session start adds Spellbook's composer decorator once; the input hook takes spell lines only", async () => {
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 		spellbook({
 			setLabel() {},
@@ -787,15 +680,7 @@ describe("composer history in omp", () => {
 			},
 			registerCommand() {},
 		} as never);
-		const recalled: string[] = [];
-		const editor = {
-			invalidate() {},
-			decorateText: undefined,
-			describeDecorations: undefined,
-			describe: () => ({}),
-			addToHistory: (text: string) => recalled.push(text),
-		};
-		let factory: ((...args: unknown[]) => unknown) | undefined;
+		let decorators = 0;
 		const ctx = {
 			hasUI: true,
 			mode: "tui",
@@ -806,9 +691,14 @@ describe("composer history in omp", () => {
 				setWidget() {},
 				notify() {},
 				addAutocompleteProvider() {},
-				getEditorComponent: () => () => editor,
-				setEditorComponent: (make: (...args: unknown[]) => unknown) => {
-					factory = make;
+				composer: {
+					addDecorator: () => {
+						decorators++;
+						return () => {};
+					},
+					addKeyHandler: () => () => {},
+					setSubmitTransform() {},
+					setShape() {},
 				},
 			},
 			modelRegistry: { getAvailable: () => [] },
@@ -816,11 +706,11 @@ describe("composer history in omp", () => {
 			sessionManager: { getSessionFile: () => undefined },
 		};
 		await handlers.get("session_start")!({}, ctx);
-		factory!({ requestRender() {} }, {}, {});
+		await handlers.get("session_start")!({}, ctx);
+		expect(decorators).toBe(1);
 		// Synchronous, not a promise: the decision happens in the same tick as Enter, before a morph frame can land.
 		expect(handlers.get("input")!({ text: "? review this repo", source: "interactive" }, ctx)).toEqual({ handled: true });
 		expect(handlers.get("input")!({ text: "review this repo", source: "interactive" }, ctx)).toBeUndefined();
-		expect(recalled).toEqual(["? review this repo"]);
 	});
 });
 
@@ -850,7 +740,7 @@ describe("prompt spells", () => {
 		expect(h.state.text).toBe(PROMPT.text);
 		expect(h.state.text.startsWith("!")).toBe(false);
 		expect(h.state.line).toContain(PROMPT.explain);
-		expect(h.display.frame).toBeUndefined();
+		expect(h.display.frame()).toBeUndefined();
 	});
 
 	test("motion off: the prompt appears in one step", async () => {

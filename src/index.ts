@@ -6,16 +6,15 @@ import {
 	getAgentDir,
 	SessionManager,
 	Settings,
-	theme,
 } from "@oh-my-pi/pi-coding-agent";
 import { getActiveRules, setActiveRules } from "@oh-my-pi/pi-coding-agent/capability/rule";
 import { getModelMatchPreferences, resolveCliModel } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import { lookup } from "@oh-my-pi/pi-coding-agent/config/registry";
 import { getActiveSkills, type Skill } from "@oh-my-pi/pi-coding-agent/extensibility/skills";
-import { isNativeRendering, motionEffectsEnabled } from "@oh-my-pi/pi-tui";
+import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { wrapAutocomplete } from "./autocomplete";
 import { type CastStart, castFileName, castsDir, recentCasts } from "./castlog";
-import { installEditorHooks, type MorphDisplay, type SpellLook } from "./editor";
+import { installSpellDecorator, newMorphDisplay } from "./editor";
 import { castAndLog, type HelperSdk } from "./helper";
 import { castModel } from "./model";
 import { nowRows, SpellbookPanel } from "./panel";
@@ -74,23 +73,10 @@ const SDK = ompSdk(castsFolder);
 
 function paint(color: string, text: string): string {
 	try {
-		return theme.fg(color as never, text);
+		return currentTheme().fg(color, text);
 	} catch {
 		return text;
 	}
-}
-
-/**
- * omp's keyword gradient colour (`createGradientHighlighter`: saturation 90%, lightness 62%) for a hue.
- * Before omp's theme loads, `getColorMode` throws: truecolor is assumed, as most terminals take it, and an
- * unconvertible colour paints nothing, leaving that letter in the default colour.
- */
-function hueColor(degrees: number): string {
-	let truecolor = true;
-	try {
-		truecolor = theme.getColorMode() === "truecolor";
-	} catch {}
-	return Bun.color(`hsl(${Math.round(degrees)}, 90%, 62%)`, truecolor ? "ansi-16m" : "ansi-256") ?? "";
 }
 
 /** The shell `!` runs in, from omp's own resolution where it is readable. */
@@ -124,14 +110,9 @@ export default function spellbook(pi: ExtensionAPI): void {
 		return current.settings;
 	};
 	const bookFile = () => resolveBookPath(bookDir, current.settings.bookPath);
-	const display: MorphDisplay = { frame: undefined, ternReduceMotion: false, editor: undefined, casting: undefined };
-	const reduceMotion = () => !motionEffectsEnabled() || display.ternReduceMotion;
-	const look: SpellLook = {
-		motion: () => !reduceMotion(),
-		hue: hueColor,
-		native: isNativeRendering,
-		now: Date.now,
-	};
+	const display = newMorphDisplay();
+	let decorated = false;
+	const reduceMotion = () => lookup("tui.motion")?.get(Settings.instance) !== "full";
 	/** The context of the latest event; ctx objects differ per event, the Spellbook state must not. */
 	let live: ExtensionContext | undefined;
 	const ctxNow = (): ExtensionContext => {
@@ -218,7 +199,6 @@ export default function spellbook(pi: ExtensionAPI): void {
 			setLine: line =>
 				ctxNow().ui.setWidget("spellbook", line === undefined ? undefined : [line], { placement: "belowEditor" }),
 			notify: (message, type) => ctxNow().ui.notify(message, type),
-			remember: text => display.editor?.addToHistory?.(text),
 		},
 		display,
 		settings: () => current.settings,
@@ -248,7 +228,7 @@ export default function spellbook(pi: ExtensionAPI): void {
 				onPick: pick => book.pick(pick),
 			}),
 		);
-		if (ctx.mode === "tui" && !display.editor) await installEditorHooks(ctx.ui, display, paint, look);
+		if (!decorated) decorated = installSpellDecorator(ctx.ui.composer, display, reduceMotion);
 	});
 
 	pi.on("session_shutdown", () => {
@@ -297,7 +277,7 @@ export default function spellbook(pi: ExtensionAPI): void {
 	/** Open the panel over the session until Esc; it never enters the session or the model's context. */
 	const openPanel = (ctx: ExtensionContext, query: string) =>
 		ctx.ui.custom<void>(
-			(tui, _theme, _keybindings, done) =>
+			(_ui, _theme, _keybindings, done) =>
 				new SpellbookPanel(
 					{
 						find: (q, kind) => book.find(q, 50, kind).map(match => match.spell),
@@ -315,12 +295,10 @@ export default function spellbook(pi: ExtensionAPI): void {
 						},
 						forget: spell => book.forget(spell),
 						close: () => done(undefined),
-						requestRender: () => tui.requestRender(),
-						paint,
 					},
 					"spells",
 					query,
-				),
+				).node(),
 			{ overlay: true },
 		);
 
