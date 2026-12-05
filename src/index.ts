@@ -274,7 +274,11 @@ export default function spellbook(pi: ExtensionAPI): void {
 		});
 	};
 
-	/** Open the panel over the session until Esc; it never enters the session or the model's context. */
+	/**
+	 * Open the panel until Esc; it never enters the session or the model's context. It mounts in the composer's place,
+	 * not as an overlay: omp hoists a picker from there to fill the pane, but nests one inside a sheet of its own when
+	 * asked for an overlay, and Tern draws that sheet empty.
+	 */
 	const openPanel = (ctx: ExtensionContext, query: string) =>
 		ctx.ui.custom<void>(
 			(_ui, _theme, _keybindings, done) =>
@@ -299,7 +303,6 @@ export default function spellbook(pi: ExtensionAPI): void {
 					"spells",
 					query,
 				).node(),
-			{ overlay: true },
 		);
 
 	pi.registerCommand("spellbook", {

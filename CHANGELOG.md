@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+- **`/spellbook` shows its panel in Tern again.** Since 0.3.1 the panel drew as an empty one-line box in Tern. It now
+  fills the pane like omp's own pickers and takes the composer's place while it is open.
+- **The preview follows the list.** Typing a search or moving the selection now updates the spell shown under the
+  list; it used to keep showing the first spell.
+
 ## 0.3.2
 
 - **Spells start with `??`.** `?`, `?!` and `?!!` are now `??`, `??!` and `??!!`: omp 19 claims a leading `?` in the

@@ -1,5 +1,5 @@
 /**
- * The `/spellbook` panel: an overlay that stays until Esc, also mid-turn, and never enters the
+ * The `/spellbook` panel: a sheet that stays until Esc, also mid-turn, and never enters the
  * session. Three sections: Spells (saved spells, searchable; Enter lands one, Ctrl+X forgets one),
  * Now (settings, the cast model, the shell, where to change them) and Recent casts (read from the
  * cast logs). One picker sheet draws all three, in Tern and in a plain terminal alike.
@@ -425,6 +425,8 @@ export class SpellbookPanel {
 
 	/** The selected item's preview: the spell in full, or the cast's detail. */
 	preview(): JSXNode {
+		// Read the version so the sheet redraws the preview when the list or the selection changes.
+		this.#version();
 		if (this.#section === "spells") {
 			const picked = this.#spells[this.#selected.spells];
 			return picked
